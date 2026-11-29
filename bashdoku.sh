@@ -26,4 +26,11 @@ draw() {
   echo "└───────┴───────┴───────┘"
 }
 
-draw
+
+while true; do
+  draw
+  read -rsn1 key        # -r raw, -s silent (no echo), -n1 read one char
+  case $key in
+    q) break ;;
+  esac
+done
