@@ -6,6 +6,17 @@ cur=0                # cursor position, 0..80
 for ((i=0; i<81; i++)); do board[i]=0; done
 
 
+cat << "EOF"
+ ____       __
+|  _ \     /  \ 
+| |_) )   / /\ \ 
+|  _ <   / /__\ \
+| |_) ) /  ____  \
+|____/ /__/    \__\
+EOF
+echo
+
+
 draw() {
   local r c i ch line
   clear
@@ -26,11 +37,20 @@ draw() {
   echo "└───────┴───────┴───────┘"
 }
 
+move() {      
+  local r=$((cur/9 + $1)) c=$((cur%9 + $2))
+  ((r < 0 || r > 8 || c < 0 || c > 8)) && return
+  cur=$((r*9 + c))
+}
 
 while true; do
   draw
   read -rsn1 key        # -r raw, -s silent (no echo), -n1 read one char
   case $key in
+    h) move 0 -1 ;;
+    l) move 0  1 ;;
+    k) move -1 0 ;;
+    j) move  1 0 ;;
     q) break ;;
   esac
 done
