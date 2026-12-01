@@ -4,14 +4,161 @@ declare -a board     # 81 cells in a flat array: cell i is row i/9, column i%9. 
 declare -a fixed     # 1 = original number, 0 = player can edit
 cur=0                # cursor position, 0..80
 
-# randomly generate some numbers
+
+# check for rules
+valid() {
+  local pos=$1
+  local num=$2
+  local r=$((pos / 9))
+  local c=$((pos % 9))
+  local i j idx
+  local box_r=$((r / 3 * 3))
+  local box_c=$((c / 3 * 3))
+
+  # check row and column
+  for ((i=0; i<9; i++)); do
+    if ((board[r*9+i] == num)); then
+      return 1
+    fi
+
+    if ((board[i*9+c] == num)); then
+      return 1
+    fi
+  done
+
+  # check 3x3 box
+  for ((i=0; i<3; i++)); do
+    for ((j=0; j<3; j++)); do
+      idx=$(((box_r+i)*9 + box_c+j))
+
+      if ((board[idx] == num)); then
+        return 1
+      fi
+    done
+  done
+
+  return 0
+}
+
+
+# generate a completely filled sudoku board
+generate_fill() {
+  local pos n i j tmp
+
+  for ((pos=0; pos<81; pos++)); do
+    if ((board[pos] == 0)); then
+      break
+    fi
+  done
+
+  ((pos == 81)) && return 0
+
+  # randomize numbers 1-9
+  local -a nums=(1 2 3 4 5 6 7 8 9)
+
+  for ((i=8; i>0; i--)); do
+    j=$((RANDOM % (i+1)))
+
+    tmp=${nums[i]}
+    nums[i]=${nums[j]}
+    nums[j]=$tmp
+  done
+
+  # try each randomized number
+  for n in "${nums[@]}"; do
+
+    if valid "$pos" "$n"; then
+      board[pos]=$n
+
+      if generate_fill; then
+        return 0
+      fi
+
+      # go back if the number doesn't work
+      board[pos]=0
+    fi
+
+  done
+
+  return 1
+}
+
+
+# check if the generated puzzle can be solved
+is_solvable() {
+  local pos n
+
+  for ((pos=0; pos<81; pos++)); do
+    if ((board[pos] == 0)); then
+      break
+    fi
+  done
+
+  ((pos == 81)) && return 0
+
+  # try numbers 1-9
+  for ((n=1; n<=9; n++)); do
+
+    if valid "$pos" "$n"; then
+      board[pos]=$n
+
+      if is_solvable; then
+        board[pos]=0
+        return 0
+      fi
+
+      board[pos]=0
+    fi
+
+  done
+
+  return 1
+}
+
+
+# initialize the board
 for ((i=0; i<81; i++)); do
   board[i]=0
   fixed[i]=0
+done
 
-  if ((RANDOM % 100 < 35)); then
-    board[i]=$((RANDOM % 9 + 1))
-    fixed[i]=1
+
+if ! generate_fill; then
+  echo "Couldn't generate a sudoku board :("
+  exit 1
+fi
+
+
+solution=("${board[@]}")
+
+
+removed=0
+
+for ((i=0; i<81; i++)); do
+  fixed[i]=1
+done
+
+while ((removed < 45)); do
+  pos=$((RANDOM % 81))
+
+  if ((fixed[pos] == 1)); then
+    fixed[pos]=0
+    board[pos]=0
+    ((removed++))
+  fi
+done
+
+
+if ! is_solvable; then
+  echo "Something went wrong while generating the puzzle :("
+  exit 1
+fi
+
+for ((i=0; i<81; i++)); do
+  if ((fixed[i] == 0)); then
+    board[i]=0
+  else
+    board[i]=${solution[i]}
   fi
 done
 
