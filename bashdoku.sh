@@ -5,6 +5,26 @@ declare -a fixed     # 1 = original number, 0 = player can edit
 cur=0                # cursor position, 0..80
 
 
+logo() {
+cat << "EOF"
+ ____      __       ______  _    _  _____      ___    _   __ _    _
+|  _ \    /  \     /  ____|| |  | ||  __ \    /   \  | | / /| |  | |
+| |_) )  / /\ \   |  /___  | |__| || |  \ \  /  ^  \ | |/ / | |  | |
+|  _ <  / /__\ \   \___  \ |  __  || |   | ||  | |  ||   \  | |  | |
+| |_) )/  ____  \  ____/  || |  | || |__/ /  \  v  / | |\ \ | \__/ |
+|____//__/    \__\|______/ |_|  |_||_____/    \___/  |_| \_\ \____/
+EOF
+}
+
+
+cleanup() {
+  tput cnorm 2>/dev/null
+  tput rmcup 2>/dev/null
+}
+
+trap cleanup EXIT
+
+
 # check for rules
 valid() {
   local pos=$1
@@ -116,79 +136,23 @@ is_solvable() {
 }
 
 
-# initialize the board
-for ((i=0; i<81; i++)); do
-  board[i]=0
-  fixed[i]=0
-done
-
-
-if ! generate_fill; then
-  echo "Couldn't generate a sudoku board :("
-  exit 1
-fi
-
-
-solution=("${board[@]}")
-
-
-removed=0
-
-for ((i=0; i<81; i++)); do
-  fixed[i]=1
-done
-
-while ((removed < 45)); do
-  pos=$((RANDOM % 81))
-
-  if ((fixed[pos] == 1)); then
-    fixed[pos]=0
-    board[pos]=0
-    ((removed++))
-  fi
-done
-
-
-if ! is_solvable; then
-  echo "Something went wrong while generating the puzzle :("
-  exit 1
-fi
-
-for ((i=0; i<81; i++)); do
-  if ((fixed[i] == 0)); then
-    board[i]=0
-  else
-    board[i]=${solution[i]}
-  fi
-done
-
-
-logo() {
-cat << "EOF"
- ____      __       ______  _    _  _____      ___    _   __ _    _
-|  _ \    /  \     /  ____|| |  | ||  __ \    /   \  | | / /| |  | |
-| |_) )  / /\ \   |  /___  | |__| || |  \ \  /  ^  \ | |/ / | |  | |
-|  _ <  / /__\ \   \___  \ |  __  || |   | ||  | |  ||   \  | |  | |
-| |_) )/  ____  \  ____/  || |  | || |__/ /  \  v  / | |\ \ | \__/ |
-|____//__/    \__\|______/ |_|  |_||_____/    \___/  |_| \_\ \____/
-EOF
-}
-
-
-draw() {
+# draw the sudoku grid
+# argument 1 = animate, 0 = instant
+draw_grid() {
+  local animate=${1:-0}
   local r c i ch line
 
-  printf '\033[H'
-
-  logo
-  echo
-
-  echo "┌───────┬───────┬───────┐"
+  line="┌───────┬───────┬───────┐"
+  echo "$line"
+  ((animate)) && sleep 0.04
 
   for ((r=0; r<9; r++)); do
 
     # separator line for 3x3
-    ((r > 0 && r % 3 == 0)) && echo "├───────┼───────┼───────┤"
+    if ((r > 0 && r % 3 == 0)); then
+      echo "├───────┼───────┼───────┤"
+      ((animate)) && sleep 0.04
+    fi
 
     line="│"
 
@@ -208,15 +172,30 @@ draw() {
     done
 
     echo "$line"
+    ((animate)) && sleep 0.04
   done
 
   echo "└───────┴───────┴───────┘"
+  ((animate)) && sleep 0.04
+}
 
+
+controls() {
   echo
   echo "hjkl / Arrow keys: Move"
   echo "1-9: Enter number | 0 / Backspace: Erase"
   echo "Q: Quit"
+}
 
+
+draw() {
+  printf '\033[H\033[2J'
+
+  logo
+  echo
+
+  draw_grid 0
+  controls
 }
 
 
@@ -233,9 +212,80 @@ move() {
 # clear screen before starting the game
 tput smcup
 tput civis
+printf '\033[2J\033[H'
 
+
+# show the logo line by line
+while IFS= read -r line; do
+  echo "$line"
+  sleep 0.1
+done < <(logo)
+
+echo
+echo "Generating your Sudoku puzzle..."
+sleep 0.5
+
+
+for ((i=0; i<81; i++)); do
+  board[i]=0
+  fixed[i]=0
+done
+
+
+# generate a valid sudoku board
+if ! generate_fill; then
+  echo "Couldn't generate a sudoku board :("
+  exit 1
+fi
+
+
+# save the completed board
+solution=("${board[@]}")
+
+
+# remove 45 random numbers
+removed=0
+
+for ((i=0; i<81; i++)); do
+  fixed[i]=1
+done
+
+while ((removed < 45)); do
+  pos=$((RANDOM % 81))
+
+  if ((fixed[pos] == 1)); then
+    fixed[pos]=0
+    board[pos]=0
+    ((removed++))
+  fi
+done
+
+
+# check if the generated puzzle is solvable
+if ! is_solvable; then
+  echo "Something went wrong while generating the puzzle :("
+  exit 1
+fi
+
+
+# restore the original puzzle after checking
+for ((i=0; i<81; i++)); do
+  if ((fixed[i] == 0)); then
+    board[i]=0
+  else
+    board[i]=${solution[i]}
+  fi
+done
+
+
+# show the puzzle line by line
+echo
+draw_grid 1
+controls
+
+
+# start the game
 while true; do
-  draw
 
   read -rsn1 key || break
 
@@ -270,8 +320,10 @@ while true; do
     q|Q) break ;;
 
   esac
+
+  draw
+
 done
 
-tput cnorm
-tput rmcup
+echo
 echo "Thanks for playing :)"
