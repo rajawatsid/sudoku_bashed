@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
 
 declare -a board     # 81 cells in a flat array: cell i is row i/9, column i%9. 0 = empty
+declare -a fixed     # 1 = original number, 0 = player can edit
 cur=0                # cursor position, 0..80
 
-for ((i=0; i<81; i++)); do board[i]=0; done
+# randomly generate some numbers
+for ((i=0; i<81; i++)); do
+  board[i]=0
+  fixed[i]=0
+
+  if ((RANDOM % 100 < 35)); then
+    board[i]=$((RANDOM % 9 + 1))
+    fixed[i]=1
+  fi
+done
 
 
 logo() {
@@ -80,7 +90,7 @@ tput civis
 while true; do
   draw
 
-  read -rsn1 key || breakz
+  read -rsn1 key || break
 
   # detect arrow keys
   if [[ $key == $'\x1b' ]]; then
@@ -96,10 +106,18 @@ while true; do
     j|$'\x1b[B') move  1  0 ;;
 
     # number input
-    [1-9]) board[cur]=$key ;;
+    [1-9])
+      if ((fixed[cur] == 0)); then
+        board[cur]=$key
+      fi
+      ;;
 
     # erase cell
-    0|$'\x7f'|$'\x08') board[cur]=0 ;;
+    0|$'\x7f'|$'\x08')
+      if ((fixed[cur] == 0)); then
+        board[cur]=0
+      fi
+      ;;
 
     # quit
     q|Q) break ;;
