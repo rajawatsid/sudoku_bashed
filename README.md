@@ -7,5 +7,5 @@ if you want to have your name in the local leaderboard, you need to enter a name
 
 # to install with all dependencies
 ```
-
+curl -fsSL https://raw.githubusercontent.com/rajawatsid/sudoku_bashed/main/install.sh | bash
 ```
