@@ -57,6 +57,23 @@ valid() {
   return 0
 }
 
+has_conflict() {
+  local pos=$1
+  local num=${board[pos]}
+
+  ((num == 0)) && return 1
+
+  board[pos]=0
+
+  if valid "$pos" "$num"; then
+    board[pos]=$num
+    return 1
+  fi
+
+  board[pos]=$num
+  return 0
+}
+
 
 generate_fill() {
   local pos n i j tmp
@@ -131,7 +148,10 @@ is_solvable() {
 draw_grid() {
   local animate=${1:-0}
   local r c i ch line
+  local bad=0
 
+  has_conflict "$cur" && bad=1
+  
   line="┌───────┬───────┬───────┐"
   echo "$line"
   ((animate)) && sleep 0.04
@@ -152,7 +172,11 @@ draw_grid() {
       ((ch == 0)) && ch="."
 
       if ((i == cur)); then
-        line+=" $(printf '\e[7m%s\e[0m' "$ch")"
+        if ((bad)); then
+          line+=" $(printf '\e[41;97m%s\e[0m' "$ch")"
+        else
+          line+=" $(printf '\e[7m%s\e[0m' "$ch")"
+        fi
       else
         line+=" $ch"
       fi
@@ -173,7 +197,7 @@ controls() {
   echo
   echo "hjkl / Arrow keys: Move"
   echo "1-9: Enter number | 0 / Backspace: Erase"
-  echo "Q: Quit"
+  echo "q: Quit"
 }
 
 
