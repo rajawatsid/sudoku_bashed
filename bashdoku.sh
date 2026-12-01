@@ -636,6 +636,61 @@ EOF
     done
 }
 
+uninstall_bashdoku() {
+    local install_file="$HOME/.local/bin/bashdoku"
+    local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/bashdoku"
+
+    local shell_name
+    local shell_config
+    local path_line='export PATH="$HOME/.local/bin:$PATH"'
+
+    shell_name=$(basename "${SHELL:-bash}")
+
+    case "$shell_name" in
+        zsh)
+            shell_config="$HOME/.zshrc"
+            ;;
+        bash)
+            if [[ "$(uname -s)" == "Darwin" ]]; then
+                shell_config="$HOME/.bash_profile"
+            else
+                shell_config="$HOME/.bashrc"
+            fi
+            ;;
+        *)
+            shell_config="$HOME/.profile"
+            ;;
+    esac
+
+    echo
+    echo "Uninstalling Bashdoku..."
+    echo
+
+    if [[ -f "$install_file" ]]; then
+        rm -f "$install_file"
+        echo "Removed: $install_file"
+    else
+        echo "Executable not found."
+    fi
+
+    if [[ -d "$state_dir" ]]; then
+        rm -rf "$state_dir"
+        echo "Removed: $state_dir"
+    else
+        echo "No saved game data found."
+    fi
+
+    if [[ -f "$shell_config" ]] && grep -Fqx "$path_line" "$shell_config"; then
+        sed -i "\|^${path_line//\//\\/}$|d" "$shell_config"
+        echo "Removed PATH entry from: $shell_config"
+    fi
+
+    echo
+    echo "Bashdoku has been uninstalled."
+    echo "Tis done!"
+    echo
+}
+
 case "${1:-}" in
     --history|-h)
         show_history
@@ -647,11 +702,17 @@ case "${1:-}" in
         exit 0
         ;;
 
+    --uninstall)
+        uninstall_bashdoku
+        exit 0
+        ;;
+
     --help)
         echo "Usage:"
         echo "  bashdoku                 Start a new game"
         echo "  bashdoku --history       Show previous attempts"
         echo "  bashdoku --leaderboard   Show the top 10 players"
+        echo "  bashdoku --uninstall     Uninstall Bashdoku"
         echo "  bashdoku --help          Show this help"
         exit 0
         ;;
