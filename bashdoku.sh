@@ -21,7 +21,7 @@ EOF
 draw() {
   local r c i ch line
 
-  printf '\033[H\033[J'   # move to top-left and clear screen
+  printf '\033[H'
 
   logo
   echo
@@ -60,7 +60,6 @@ draw() {
   echo "1-9: Enter number | 0 / Backspace: Erase"
   echo "Q: Quit"
 
-  printf '\033[J'
 }
 
 
@@ -75,12 +74,13 @@ move() {
 
 
 # clear screen before starting the game
-clear
+tput smcup
+tput civis
 
 while true; do
   draw
 
-  read -rsn1 key || break
+  read -rsn1 key || breakz
 
   # detect arrow keys
   if [[ $key == $'\x1b' ]]; then
@@ -107,5 +107,6 @@ while true; do
   esac
 done
 
-clear
+tput cnorm
+tput rmcup
 echo "Thanks for playing :)"
