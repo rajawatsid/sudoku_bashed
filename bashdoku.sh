@@ -3,6 +3,8 @@
 declare -a board     # 81 cells in a flat array: cell i is row i/9, column i%9. 0 = empty
 declare -a fixed     # 1 = original number, 0 = player can edit
 cur=0                # cursor position, 0..80
+secret_code=""
+in_alt=0
 
 
 logo() {
@@ -16,10 +18,34 @@ cat << "EOF"
 EOF
 }
 
+check_secret() {
+  local key="$1"
+  local target="goodgameggs"
+
+  case "$key" in
+    [a-zA-Z])
+      secret_code+="$key"
+      # Only trim once the buffer is too long. A negative offset past the
+      # start of the string returns an empty string in bash.
+      if ((${#secret_code} > ${#target})); then
+        secret_code="${secret_code: -${#target}}"
+      fi
+      ;;
+    *)
+      secret_code=""
+      ;;
+  esac
+
+  [[ "$secret_code" == "$target" ]]
+}
 
 cleanup() {
   tput cnorm 2>/dev/null
-  tput rmcup 2>/dev/null
+
+  if ((in_alt)); then
+    tput rmcup 2>/dev/null
+    in_alt=0
+  fi
 }
 
 trap cleanup EXIT
@@ -56,6 +82,7 @@ valid() {
 
   return 0
 }
+
 
 has_conflict() {
   local pos=$1
@@ -151,7 +178,7 @@ draw_grid() {
   local bad=0
 
   has_conflict "$cur" && bad=1
-  
+
   line="┌───────┬───────┬───────┐"
   echo "$line"
   ((animate)) && sleep 0.04
@@ -219,7 +246,39 @@ move() {
 }
 
 
+is_won() {
+  local i
+
+  for ((i=0; i<81; i++)); do
+    ((board[i] == 0)) && return 1
+    has_conflict "$i" && return 1
+  done
+
+  return 0
+}
+
+
+win_screen() {
+  tput cnorm
+  tput rmcup
+  in_alt=0
+
+  printf '\033[2J\033[H\e[1;32m'
+
+  cat << "EOF"
+  you won!
+EOF
+
+  printf '\e[0m'
+  echo
+  echo "Press any key to exit"
+
+  read -rsn1
+}
+
+
 tput smcup
+in_alt=1
 tput civis
 printf '\033[2J\033[H'
 
@@ -295,6 +354,12 @@ while true; do
     key="$key$rest"
   fi
 
+  # Check the secret code BEFORE handling game controls
+  if check_secret "$key"; then
+    win_screen
+    break
+  fi
+
   case $key in
 
     h|$'\x1b[D') move  0 -1 ;;
@@ -317,6 +382,11 @@ while true; do
     q|Q) break ;;
 
   esac
+
+  if is_won; then
+    win_screen
+    break
+  fi
 
   draw
 
