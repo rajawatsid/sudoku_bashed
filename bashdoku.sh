@@ -10,6 +10,7 @@ in_alt=0
 start_time=0
 player_name=""
 history_file="${XDG_STATE_HOME:-$HOME/.local/state}/bashdoku/history.tsv"
+leaderboard_file="${XDG_STATE_HOME:-$HOME/.local/state}/bashdoku/leaderboard.tsv"
 
 format_time() {
     local total=$1
@@ -33,6 +34,72 @@ save_history() {
         "$elapsed" \
         "$result" \
         "$username" >> "$history_file"
+}
+
+
+update_leaderboard() {
+    local elapsed="$1"
+    local username="$2"
+    local temp_file
+    local sorted_file
+
+    [[ -z "$username" ]] && return
+
+    mkdir -p "$(dirname "$leaderboard_file")"
+
+    temp_file=$(mktemp) || return
+    sorted_file=$(mktemp) || {
+        rm -f "$temp_file"
+        return
+    }
+
+    if [[ -s "$leaderboard_file" ]]; then
+        cat "$leaderboard_file" > "$temp_file"
+    fi
+
+    printf '%s\t%s\n' "$elapsed" "$username" >> "$temp_file"
+
+    LC_ALL=C sort -n -k1,1 "$temp_file" | head -n 10 > "$sorted_file"
+
+    cat "$sorted_file" > "$leaderboard_file"
+
+    rm -f "$temp_file" "$sorted_file"
+}
+
+
+show_leaderboard() {
+    echo
+    echo "========================================"
+    echo "          BASHDOKU LEADERBOARD"
+    echo "========================================"
+    echo
+
+    if [[ ! -s "$leaderboard_file" ]]; then
+        echo "No records yet. Go solve some Sudoku!"
+        echo
+        return
+    fi
+
+    printf "%-5s %-25s %-15s\n" \
+        "#" "PLAYER" "TIME TAKEN"
+
+    echo "-----------------------------------------------"
+
+    local rank=0
+    local duration username
+
+    while IFS=$'\t' read -r duration username; do
+        ((rank++))
+
+        printf "%-5s %-25s %-15s\n" \
+            "$rank" \
+            "$username" \
+            "$(format_time "$duration")"
+
+    done < "$leaderboard_file"
+
+    echo "-----------------------------------------------"
+    echo
 }
 
 
@@ -74,6 +141,7 @@ show_history() {
     echo "Total attempts: $count"
     echo
 }
+
 
 logo() {
 cat << "EOF"
@@ -574,11 +642,17 @@ case "${1:-}" in
         exit 0
         ;;
 
+    --leaderboard)
+        show_leaderboard
+        exit 0
+        ;;
+
     --help)
         echo "Usage:"
-        echo "  bashdoku            Start a new game"
-        echo "  bashdoku --history  Show previous attempts"
-        echo "  bashdoku --help     Show this help"
+        echo "  bashdoku                 Start a new game"
+        echo "  bashdoku --history       Show previous attempts"
+        echo "  bashdoku --leaderboard   Show the top 10 players"
+        echo "  bashdoku --help          Show this help"
         exit 0
         ;;
 
@@ -702,9 +776,11 @@ while true; do
 
 
     if is_won; then
+        game_elapsed=$((SECONDS - start_time))
 
         if win_screen; then
-            save_history "won" "$player_name"
+            save_history "won" "$player_name" "$game_elapsed"
+            update_leaderboard "$game_elapsed" "$player_name"
 
             if ! generate_with_animation; then
                 break
@@ -717,7 +793,8 @@ while true; do
 
             continue
         else
-            save_history "won" "$player_name"
+            save_history "won" "$player_name" "$game_elapsed"
+            update_leaderboard "$game_elapsed" "$player_name"
             break
         fi
     fi
