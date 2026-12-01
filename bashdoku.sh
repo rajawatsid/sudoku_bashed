@@ -6,32 +6,30 @@ cur=0                # cursor position, 0..80
 for ((i=0; i<81; i++)); do board[i]=0; done
 
 
-clear
-
-while IFS= read -r line; do
-    echo "$line"
-    sleep 0.08
-done << "EOF"
- ____      __        ______  _    _  _____      ___    _   __ _    _
-|  _ \    /  \      /  ____\| |  | ||  __ \    /   \  | | / /| |  | |
-| |_) )  / /\ \    |  /     | |__| || |  \ \  /  _  \ | |/ / | |  | |
-|  _ <  / /__\ \   |__\___  |  __  || |   | ||  |_|  ||   \  | |  | |
-| |_) )/  ____  \  ____/  / | |  | || |__/ /  \     / | |\ \ | \__/ |
-|____//__/    \__\/______/  |_|  |_||_____/    \___/  |_| \_\ \____/
+logo() {
+cat << "EOF"
+ ____      __       ______  _    _  _____      ___    _   __ _    _
+|  _ \    /  \     /  ____|| |  | ||  __ \    /   \  | | / /| |  | |
+| |_) )  / /\ \   |  /___  | |__| || |  \ \  /  ^  \ | |/ / | |  | |
+|  _ <  / /__\ \   \___  \ |  __  || |   | ||  | |  ||   \  | |  | |
+| |_) )/  ____  \  ____/  || |  | || |__/ /  \  v  / | |\ \ | \__/ |
+|____//__/    \__\|______/ |_|  |_||_____/    \___/  |_| \_\ \____/
 EOF
-echo
-
-sleep 1.5
+}
 
 
 draw() {
   local r c i ch line
 
-  printf '\033[H'   # move terminal cursor to top-left
+  printf '\033[H\033[J'   # move to top-left and clear screen
+
+  logo
+  echo
 
   echo "┌───────┬───────┬───────┐"
 
   for ((r=0; r<9; r++)); do
+
     # separator line for 3x3
     ((r > 0 && r % 3 == 0)) && echo "├───────┼───────┼───────┤"
 
@@ -58,10 +56,11 @@ draw() {
   echo "└───────┴───────┴───────┘"
 
   echo
-  echo "HJKL / Arrow keys: Move"
-  echo "1-9: Enter number | 0 / Backspace: Erase | Q: Quit"
+  echo "hjkl / Arrow keys: Move"
+  echo "1-9: Enter number | 0 / Backspace: Erase"
+  echo "Q: Quit"
 
-  printf '\033[J'   # clear everything below the board
+  printf '\033[J'
 }
 
 
@@ -75,7 +74,8 @@ move() {
 }
 
 
-printf '\033[2J\033[H'
+# clear screen before starting the game
+clear
 
 while true; do
   draw
@@ -109,4 +109,3 @@ done
 
 clear
 echo "Thanks for playing :)"
-echo "Thanks for HackClub!"
