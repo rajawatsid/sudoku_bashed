@@ -2,7 +2,9 @@
 
 declare -a board     # 81 cells in a flat array: cell i is row i/9, column i%9. 0 = empty
 declare -a fixed     # 1 = original number, 0 = player can edit
-cur=0                # cursor position, 0..80
+declare -a solution
+
+cur=0
 secret_code=""
 in_alt=0
 
@@ -18,6 +20,7 @@ cat << "EOF"
 EOF
 }
 
+
 check_secret() {
   local key="$1"
   local target="goodgameggs"
@@ -25,8 +28,7 @@ check_secret() {
   case "$key" in
     [a-zA-Z])
       secret_code+="$key"
-      # Only trim once the buffer is too long. A negative offset past the
-      # start of the string returns an empty string in bash.
+
       if ((${#secret_code} > ${#target})); then
         secret_code="${secret_code: -${#target}}"
       fi
@@ -38,6 +40,7 @@ check_secret() {
 
   [[ "$secret_code" == "$target" ]]
 }
+
 
 cleanup() {
   tput cnorm 2>/dev/null
@@ -124,7 +127,6 @@ generate_fill() {
   done
 
   for n in "${nums[@]}"; do
-
     if valid "$pos" "$n"; then
       board[pos]=$n
 
@@ -134,7 +136,6 @@ generate_fill() {
 
       board[pos]=0
     fi
-
   done
 
   return 1
@@ -153,7 +154,6 @@ is_solvable() {
   ((pos == 81)) && return 0
 
   for ((n=1; n<=9; n++)); do
-
     if valid "$pos" "$n"; then
       board[pos]=$n
 
@@ -164,14 +164,61 @@ is_solvable() {
 
       board[pos]=0
     fi
-
   done
 
   return 1
 }
 
 
-# argument 1 = animate, 0 = instant
+generate_puzzle() {
+  local i pos removed=0
+
+  cur=0
+  secret_code=""
+
+  for ((i=0; i<81; i++)); do
+    board[i]=0
+    fixed[i]=0
+  done
+
+  if ! generate_fill; then
+    echo "Couldn't generate a sudoku board :("
+    return 1
+  fi
+
+  solution=("${board[@]}")
+
+  for ((i=0; i<81; i++)); do
+    fixed[i]=1
+  done
+
+  while ((removed < 45)); do
+    pos=$((RANDOM % 81))
+
+    if ((fixed[pos] == 1)); then
+      fixed[pos]=0
+      board[pos]=0
+      ((removed++))
+    fi
+  done
+
+  if ! is_solvable; then
+    echo "Something went wrong while generating the puzzle :("
+    return 1
+  fi
+
+  for ((i=0; i<81; i++)); do
+    if ((fixed[i] == 0)); then
+      board[i]=0
+    else
+      board[i]=${solution[i]}
+    fi
+  done
+
+  return 0
+}
+
+
 draw_grid() {
   local animate=${1:-0}
   local r c i ch line
@@ -228,7 +275,6 @@ controls() {
 }
 
 
-# \033[K wipes the leftover tail of each line, \033[J wipes everything below
 draw() {
   printf '\033[H'
   { logo; echo; draw_grid 0; controls; } | sed 's/$/\x1b[K/'
@@ -258,6 +304,22 @@ is_won() {
 }
 
 
+lose_screen() {
+  tput cnorm
+  tput rmcup
+  in_alt=0
+
+  printf '\033[2J\033[H\e[1;31m'
+
+  echo "You lose :("
+  echo
+
+  printf '\e[0m'
+  echo "Press any key to exit"
+
+  read -rsn1
+}
+
 win_screen() {
   tput cnorm
   tput rmcup
@@ -265,7 +327,7 @@ win_screen() {
 
   printf '\033[2J\033[H\e[1;32m'
 
-  cat << "EOF" 
+  cat << "EOF"
 ++===============================================================================++
 ||    __     __ ___   ___    ___       __                __ ___   ___    ____    ||
 ||    \ \   / //   \  | |    | |       \ \              / //   \  |  \    | |    ||
@@ -280,17 +342,31 @@ EOF
   printf '\e[0m'
   echo
   echo "Press any key to exit"
+  echo "Press r to restart"
 
-  read -rsn1
+  local choice
+  read -rsn1 choice
+
+  if [[ $choice == "r" || $choice == "R" ]]; then
+    tput smcup
+    in_alt=1
+    tput civis
+    printf '\033[2J\033[H'
+    return 0
+  fi
+
+  return 1
 }
 
 
+# Start the alternate terminal screen
 tput smcup
 in_alt=1
 tput civis
 printf '\033[2J\033[H'
 
 
+# Splash screen
 while IFS= read -r line; do
   echo "$line"
   sleep 0.1
@@ -301,51 +377,9 @@ echo "Generating your Sudoku puzzle..."
 sleep 0.5
 
 
-for ((i=0; i<81; i++)); do
-  board[i]=0
-  fixed[i]=0
-done
-
-
-if ! generate_fill; then
-  echo "Couldn't generate a sudoku board :("
+if ! generate_puzzle; then
   exit 1
 fi
-
-
-solution=("${board[@]}")
-
-
-removed=0
-
-for ((i=0; i<81; i++)); do
-  fixed[i]=1
-done
-
-while ((removed < 45)); do
-  pos=$((RANDOM % 81))
-
-  if ((fixed[pos] == 1)); then
-    fixed[pos]=0
-    board[pos]=0
-    ((removed++))
-  fi
-done
-
-
-if ! is_solvable; then
-  echo "Something went wrong while generating the puzzle :("
-  exit 1
-fi
-
-
-for ((i=0; i<81; i++)); do
-  if ((fixed[i] == 0)); then
-    board[i]=0
-  else
-    board[i]=${solution[i]}
-  fi
-done
 
 
 printf '\033[8;1H\033[J'
@@ -362,10 +396,20 @@ while true; do
     key="$key$rest"
   fi
 
-  # Check the secret code BEFORE handling game controls
+  # Check the secret code
   if check_secret "$key"; then
-    win_screen
-    break
+
+    if win_screen; then
+      if ! generate_puzzle; then
+        break
+      fi
+
+      draw
+      continue
+    else
+      break
+    fi
+
   fi
 
   case $key in
@@ -387,13 +431,26 @@ while true; do
       fi
       ;;
 
-    q|Q) break ;;
+    q|Q)
+      lose_screen
+      break
+      ;;
 
   esac
 
   if is_won; then
-    win_screen
-    break
+
+    if win_screen; then
+      if ! generate_puzzle; then
+        break
+      fi
+
+      draw
+      continue
+    else
+      break
+    fi
+
   fi
 
   draw
