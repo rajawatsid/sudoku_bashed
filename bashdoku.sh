@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 declare -a board
@@ -9,6 +8,7 @@ cur=0
 secret_code=""
 in_alt=0
 start_time=0
+player_name=""
 history_file="${XDG_STATE_HOME:-$HOME/.local/state}/bashdoku/history.tsv"
 
 format_time() {
@@ -23,14 +23,16 @@ format_time() {
 
 save_history() {
     local result="$1"
-    local elapsed=$((SECONDS - start_time))
+    local username="${2:--}"
+    local elapsed="${3:-$((SECONDS - start_time))}"
 
     mkdir -p "$(dirname "$history_file")"
 
-    printf '%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\n' \
         "$(date '+%Y-%m-%d %H:%M:%S %Z')" \
         "$elapsed" \
-        "$result" >> "$history_file"
+        "$result" \
+        "$username" >> "$history_file"
 }
 
 
@@ -47,26 +49,27 @@ show_history() {
         return
     fi
 
-    printf "%-5s %-25s %-15s %-10s\n" \
-        "#" "DATE" "TIME TAKEN" "RESULT"
+    printf "%-5s %-25s %-15s %-12s %-20s\n" \
+        "#" "DATE" "TIME TAKEN" "RESULT" "PLAYER"
 
-    echo "---------------------------------------------------------------"
+    echo "--------------------------------------------------------------------------------"
 
     local count=0
-    local date_taken duration result
+    local date_taken duration result username
 
-    while IFS=$'\t' read -r date_taken duration result; do
+    while IFS=$'\t' read -r date_taken duration result username; do
         ((count++))
 
-        printf "%-5s %-25s %-15s %-10s\n" \
+        printf "%-5s %-25s %-15s %-12s %-20s\n" \
             "$count" \
             "$date_taken" \
             "$(format_time "$duration")" \
-            "$result"
+            "$result" \
+            "${username:--}"
 
     done < "$history_file"
 
-    echo "---------------------------------------------------------------"
+    echo "--------------------------------------------------------------------------------"
     echo
     echo "Total attempts: $count"
     echo
@@ -486,6 +489,12 @@ EOF
 }
 
 win_screen() {
+    local choice
+    local name_entered=0
+    local new_name
+
+    player_name=""
+
     tput cnorm
     tput rmcup
     in_alt=0
@@ -511,23 +520,53 @@ EOF
     echo
     echo "Time taken: $(format_time "$((SECONDS - start_time))")"
     echo
-    echo "Press any key to exit, except r"
-    echo "Press r to restart"
 
-    local choice
-    read -rsn1 choice
+    while true; do
+        if ((name_entered)); then
+            echo "Press e to rename your record"
+        else
+            echo "Press e to enter your name"
+        fi
 
-    if [[ $choice == "r" || $choice == "R" ]]; then
-        tput smcup
-        in_alt=1
-        tput civis
-        printf '\033[2J\033[H'
-        return 0
-    fi
+        echo "Press r to restart"
+        echo "Press any other key to exit"
 
-    return 1
+        read -rsn1 choice
+
+        case "$choice" in
+            e|E)
+                if ((name_entered)); then
+                    printf '\nRename your record: '
+                else
+                    printf '\nEnter your name: '
+                fi
+
+                read -r new_name
+                new_name="${new_name//$'\t'/ }"
+                new_name="${new_name//$'\n'/ }"
+
+                if [[ -n "$new_name" ]]; then
+                    player_name="$new_name"
+                fi
+
+                name_entered=1
+                printf '\n'
+                ;;
+
+            r|R)
+                tput smcup
+                in_alt=1
+                tput civis
+                printf '\033[2J\033[H'
+                return 0
+                ;;
+
+            *)
+                return 1
+                ;;
+        esac
+    done
 }
-
 
 case "${1:-}" in
     --history|-h)
@@ -603,9 +642,8 @@ while true; do
     # Check the secret code
     if check_secret "$key"; then
 
-        save_history "won"
-
         if win_screen; then
+            save_history "easter egg" "$player_name"
 
             if ! generate_with_animation; then
                 break
@@ -618,6 +656,7 @@ while true; do
 
             continue
         else
+            save_history "easter egg" "$player_name"
             break
         fi
     fi
@@ -664,9 +703,8 @@ while true; do
 
     if is_won; then
 
-        save_history "won"
-
         if win_screen; then
+            save_history "won" "$player_name"
 
             if ! generate_with_animation; then
                 break
@@ -679,6 +717,7 @@ while true; do
 
             continue
         else
+            save_history "won" "$player_name"
             break
         fi
     fi
